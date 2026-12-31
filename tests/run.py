@@ -346,7 +346,7 @@ def test_reinstall():
     check("then clears the old library", not old.parent.exists() and (component / "vendor/wildbit/postmark-php").exists())
 
     heading("Install again over a disabled plugin")
-    modx("plugin-disabled", 1)
+    check("plugin is disabled to start with", modx("plugin-disabled", 1) is True and modx("plugin-disabled") is True)
     modx("install-file", package)
     check("still disabled", modx("plugin-disabled") is True)
     modx("plugin-disabled", 0)

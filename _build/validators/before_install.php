@@ -11,6 +11,9 @@ if ($options[xPDOTransport::PACKAGE_ACTION] === xPDOTransport::ACTION_UNINSTALL)
 }
 
 $modx = $transport->xpdo;
+if ($modx->getOption('formhandler.plugin_was_disabled', null, null) !== null) {
+    return true; // MODX runs this again for every element in the package: only the first run counts
+}
 $component = MODX_CORE_PATH . 'components/formhandler';
 if (is_dir($component)) {
     $entries = new RecursiveIteratorIterator(
@@ -36,5 +39,5 @@ if (is_dir($component)) {
 
 /* The upgrade would switch a disabled plugin back on. after_install.php puts this back. */
 $plugin = $modx->getObject('modPlugin', array('name' => 'FormHandler'));
-$modx->setOption('formhandler.plugin_was_disabled', $plugin && $plugin->get('disabled'));
+$modx->setOption('formhandler.plugin_was_disabled', $plugin && $plugin->get('disabled') ? 1 : 0);
 return true;

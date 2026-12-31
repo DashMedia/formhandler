@@ -23,6 +23,7 @@ if ($modx->getOption('formhandler.plugin_was_disabled', null, false)) {
         $modx->log(xPDO::LOG_LEVEL_WARN, '[FormHandler] The FormHandler plugin was disabled before this upgrade and still is.');
     }
 }
+$modx->setOption('formhandler.plugin_was_disabled', null);
 
 /* The old autoloader needs the old libraries, so delete nothing until the new one is proven to be here */
 $component = MODX_CORE_PATH . 'components/formhandler/';
