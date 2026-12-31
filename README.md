@@ -61,7 +61,7 @@ In the MODX manager go to Extras > Installer, open the arrow beside Download Ext
 
 ### Going back to the older version
 
-Back up the site's files and database before upgrading. To go back, restore that backup, or right-click FormHandler in the Installer, choose Uninstall and pick the option that restores what was there before. That works only if this version was installed once: installing it a second time replaces the saved copy.
+Back up the site's files and database before upgrading. To go back, restore that backup, or right-click FormHandler in the Installer, choose Uninstall and pick the option that restores what was there before. That works only if this version was installed once: installing it a second time replaces the saved copy. Two unused chunks stay behind, `fh_text_email_template` and `fh_text_field_template`.
 
 Don't use Remove, or Uninstall with its default option. Both delete FormHandler's files and leave its plugin on, so every form is refused.
 

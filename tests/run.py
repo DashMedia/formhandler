@@ -420,7 +420,11 @@ def test_upgrade():
     modx("uninstall-restore", package.name[: -len(".transport.zip")])
     check("0.4.1's plugin, files and settings are back", modx("plugin")["code"] == plugin_before["code"] and (component / "vendor/guzzlehttp/guzzle/src/Client.php").exists() and (component / "lib/Slack_Client.php").exists() and modx("settings", "formhandler.") == before,
           (modx("settings", "formhandler."), sorted(p.name for p in component.glob("*"))))
-    check("edited chunks, template variables and page values are untouched", modx("chunks") == chunks_before and modx("tvs") == tvs_before and modx("page-tv", old_page, "fh_email_subject") == "Kept subject", (modx("chunks"), modx("tvs")))
+    chunks_back, tvs_back, value_back = modx("chunks"), modx("tvs"), modx("page-tv", old_page, "fh_email_subject")
+    check("existing chunks untouched, edits included", all(chunks_back.get(k) == v for k, v in chunks_before.items()), (chunks_before, chunks_back))
+    check("only the two chunks 0.4.1 never had are left over", set(chunks_back) - set(chunks_before) == {"fh_text_email_template", "fh_text_field_template"}, set(chunks_back) ^ set(chunks_before))
+    check("template variables untouched", tvs_back == tvs_before, (tvs_before, tvs_back))
+    check("page values untouched", value_back == "Kept subject", value_back)
     modx("set", "formhandler.default_send_type", "smtp")
     status, location, _, calls, logs = submit()
     accepted("0.4.1 again, by SMTP", status, location)
