@@ -90,7 +90,7 @@ jobs:
       - name: Start the site
         run: |
           cd "$RUNNER_TEMP/site"
-          php -d error_log="$RUNNER_TEMP/standins/php-error.log" -S localhost:8080 router.php > "$RUNNER_TEMP/standins/web.log" 2>&1 &
+          php -d opcache.enable=0 -d error_log="$RUNNER_TEMP/standins/php-error.log" -S localhost:8080 router.php > "$RUNNER_TEMP/standins/web.log" 2>&1 &
           for i in $(seq 20); do curl -fs -o /dev/null http://localhost:8080/ && break; sleep 0.5; done
           curl -fsS -o /dev/null http://localhost:8080/
       - name: Test

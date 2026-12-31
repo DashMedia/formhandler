@@ -42,13 +42,15 @@ All form fields are passed to CampaignMonitor along with a new `content` field w
 
 - MODX Revolution 2.8 (tested on 2.8.10)
 - PHP 7.3 or newer (tested on 7.3, 7.4 and 8.2)
-- The Guzzle7 extra, which the MODX installer fetches if it is missing
+- The Guzzle7 extra (UpgradeMODX uses it too)
 
 ## Errors
 
 If an email can't be sent or a contact can't be added, the visitor still reaches the thank-you page and the reason goes to the MODX error log. Look for `[FormHandler]`.
 
 ## Installing or upgrading
+
+Install the Guzzle7 extra first if the site doesn't have it: MODX refuses to install FormHandler without it. On a site running FormHandler 0.4, upgrade FormHandler straight afterwards, because Guzzle7 breaks 0.4's Postmark emails.
 
 In the MODX manager go to Extras > Installer, open the arrow beside Download Extras, choose "Upload a package" and pick the `.transport.zip` file. Then install it from the list. Upgrades keep the site's settings, chunks and template variables, and replace the FormHandler plugin.
 

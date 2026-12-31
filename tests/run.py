@@ -112,7 +112,7 @@ def formhandler_settings():
          "formhandler.cm_list_id", "list1", "formhandler.cm_default_template", "template1")
 
 
-def upload_through_manager():
+def upload_through_manager(expect_refusal=False):
     """The route a person takes: Extras > Installer > Upload a package, then Install."""
     jar = http.cookiejar.CookieJar()
     opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
@@ -137,6 +137,11 @@ def upload_through_manager():
     needs = connector("workspace/packages/getdependencies", signature=signature)
     print("       requirements shown by the Installer:", [(d["name"], d["constraints"], "installed" if d["installed"] else "missing") for d in needs["results"]])
     result = connector("workspace/packages/install", signature=signature)
+    if expect_refusal:
+        check("manager refuses it while Guzzle7 is missing", not result["success"], result)
+        check("nothing was installed", not (site / "core/components/formhandler").exists() and not modx("settings", "formhandler."))
+        modx("install-from-modx.com", "guzzle7-7.8.2-pl")
+        result = connector("workspace/packages/install", signature=signature)
     check("manager installs it", result["success"], result)
 
 
@@ -265,14 +270,16 @@ def test_upgrade():
     modx("install-file", old_package)
     formhandler_settings()
     set_mode()
-    status, location, _, calls, logs = submit()
+    status, location, page, calls, logs = submit()
     accepted("0.4.1", status, location)
+    if status == 404:
+        sys.exit("The test site is not finding its pages:\n" + page[:1500])
     check("0.4.1 sends the email", len(of(calls, "postmark")) == 1, (calls, logs))
 
-    heading("0.4.1 after UpgradeMODX brings in Guzzle7")
+    heading("0.4.1 after Guzzle7 and UpgradeMODX are added")
+    modx("install-from-modx.com", "guzzle7-7.8.2-pl")
     modx("install-from-modx.com", "upgrademodx-2.3.8-pl")
     print("       packages:", modx("packages"))
-    check("UpgradeMODX brought in Guzzle7", any(p.startswith("guzzle7-") and on for p, on in modx("packages").items()), modx("packages"))
     status, _, _, calls, logs = submit()
     check("the live fault: page crashes, no email", status == 500 and not of(calls, "postmark"), (status, calls, logs))
     check("with the same error as the live site", "GuzzleHttp\\Handler\\Proxy::wrapTlsFallback()" in logs, logs)
@@ -303,8 +310,7 @@ if scenario == "upgrade":
     test_upgrade()
 else:
     heading("New package on a blank site")
-    upload_through_manager()
-    check("Guzzle7 fetched by the Installer", any(p.startswith("guzzle7-") and on for p, on in modx("packages").items()), modx("packages"))
+    upload_through_manager(expect_refusal=True)
     check("no default recipient", modx("settings", "formhandler.")["formhandler.to_email"] == "")
     formhandler_settings()
 test_new_version()

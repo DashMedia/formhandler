@@ -2,7 +2,7 @@
 
 ## FormHandler 0.5.0-beta
 
-- Needs PHP 7.3 or newer and the Guzzle7 extra. The MODX installer fetches Guzzle7 if it is missing
+- Needs PHP 7.3 or newer and the Guzzle7 extra. MODX won't install FormHandler without them, so install Guzzle7 first
 - FormHandler no longer carries its own copy of Guzzle, which crashed Postmark emails on sites where Guzzle7 was installed (for example by UpgradeMODX)
 - Update "wildbit/postmark-php" to "~4.0.5" and "campaignmonitor/createsend-php" to "~7.1.1"
 - Send the enquiry email before adding the contact to Campaign Monitor, so a refused contact can't lose an enquiry
