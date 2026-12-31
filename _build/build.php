@@ -52,12 +52,19 @@ foreach (array('LICENSE', 'README.md', 'docs', 'lexicon', 'lib', 'vendor') as $i
         exit(1);
     }
 }
-$libraries = array();
-foreach (glob($root . 'vendor/*/*', GLOB_ONLYDIR) as $path) {
-    $libraries[] = substr($path, strlen($root . 'vendor/'));
+/* The libraries' own tests and sample scripts have no business on a website */
+foreach (glob($source . '/vendor/*/*/{tests,samples}', GLOB_BRACE | GLOB_ONLYDIR) as $path) {
+    $modx->cacheManager->deleteTree($path . '/', array('deleteTop' => true, 'skipDirs' => false, 'extensions' => array()));
 }
-sort($libraries);
-file_put_contents($source . '/libraries.json', json_encode($libraries));
+$shipped = array('libraries' => array(), 'autoloader' => array());
+foreach (glob($root . 'vendor/*/*', GLOB_ONLYDIR) as $path) {
+    $shipped['libraries'][] = substr($path, strlen($root . 'vendor/'));
+}
+/* Lets the clean-up step prove the new autoloader arrived before it deletes anything */
+foreach (array_merge(array($source . '/vendor/autoload.php'), glob($source . '/vendor/composer/*.php')) as $file) {
+    $shipped['autoloader'][substr($file, strlen($source) + 1)] = sha1_file($file);
+}
+file_put_contents($source . '/libraries.json', json_encode($shipped));
 
 $modx->loadClass('transport.modPackageBuilder', '', false, true);
 $builder = new modPackageBuilder($modx);
@@ -110,7 +117,7 @@ $plugin->addMany($events, 'PluginEvents');
 $plugins = array($plugin);
 $category->addMany($plugins, 'Plugins');
 
-/* Upgrades replace the plugin, and leave the chunks and TVs a site may have edited alone */
+/* Upgrades replace the plugin's code, and leave the chunks and TVs a site may have edited alone */
 $keepExisting = array(
     xPDOTransport::PRESERVE_KEYS => false,
     xPDOTransport::UPDATE_OBJECT => false,
@@ -118,8 +125,9 @@ $keepExisting = array(
 );
 $vehicle = $builder->createVehicle($category, array(
     xPDOTransport::PRESERVE_KEYS => false,
-    xPDOTransport::UPDATE_OBJECT => true,
+    xPDOTransport::UPDATE_OBJECT => false,
     xPDOTransport::UNIQUE_KEY => 'category',
+    xPDOTransport::ABORT_INSTALL_ON_VEHICLE_FAIL => true,
     xPDOTransport::RELATED_OBJECTS => true,
     xPDOTransport::RELATED_OBJECT_ATTRIBUTES => array(
         'Chunks' => $keepExisting,
@@ -139,11 +147,12 @@ $vehicle = $builder->createVehicle($category, array(
         ),
     ),
 ));
+$vehicle->validate('php', array('source' => __DIR__ . '/validators/before_install.php'));
 $vehicle->resolve('file', array(
     'source' => $source,
     'target' => "return MODX_CORE_PATH . 'components/';",
 ));
-$vehicle->resolve('php', array('source' => __DIR__ . '/resolvers/remove_old_files.php'));
+$vehicle->resolve('php', array('source' => __DIR__ . '/resolvers/after_install.php'));
 $builder->putVehicle($vehicle);
 
 /* The event other plugins use to change the email before it is sent */

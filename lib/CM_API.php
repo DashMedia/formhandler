@@ -85,13 +85,14 @@ class CM_API{
 
 	public function process_custom_fields(&$current_values = null)
 	{
+		if(empty($this->custom_fields)){
+			//nothing new to store, send back whatever the contact already has
+			$this->custom_fields = $current_values;
+			return !is_null($current_values);
+		}
+
 		$custom_fields_result = $this->lists_connection->get_custom_fields();
 		$existing_custom_fields = $custom_fields_result->response;
-
-		if(is_null($current_values) && is_null($this->custom_fields)){
-			//no custom field values to deal with
-			return false;
-		}
 		if(!$custom_fields_result->was_successful()){
 			throw new Exception('Unable to read custom fields: '.self::describe_error($custom_fields_result));
 		}

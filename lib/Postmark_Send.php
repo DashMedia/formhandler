@@ -19,7 +19,7 @@ class Postmark_Send implements Email_Send
 		if(!class_exists('GuzzleHttp\Client')){
 			throw new Exception('Postmark needs the Guzzle7 extra, which is not installed');
 		}
-		$this->postmark_client = new PostmarkClient($this->postmark_server_token);
+		$this->postmark_client = new PostmarkClient($this->postmark_server_token, 30);
 
 		$this->modx = $modx;
 	}

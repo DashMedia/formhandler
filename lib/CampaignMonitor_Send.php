@@ -18,37 +18,19 @@ class CampaignMonitor_Send implements Email_Send
 		$this->fields = $fields;
 	}
 	private function setFiles(){
-		foreach ($_FILES as $fieldName => $file) {
-	    $tmp_name = $_FILES[$fieldName]['tmp_name'];
-	    $type = $_FILES[$fieldName]['type'];
-	    $file_name = $_FILES[$fieldName]['name'];
-	    $size = $_FILES[$fieldName]['size'];
-
-	    if (file_exists($tmp_name)){
-
-	      // Check to make sure that it is an uploaded file and not a system file
-	      if(is_uploaded_file($tmp_name)){
-
-	         // Now Open the file for a binary read
-	         $file = fopen($tmp_name,'rb');
-
-	         // Now read the file content into a variable
-	         $data = fread($file,filesize($tmp_name));
-
-	         // close the file
-	         fclose($file);
-
-	         // Now we need to encode it and split it into acceptable length lines
-	         $data = base64_encode($data);
-
-					 $this->files[] = array(
-						 'Content'=> $data,
-						 'Name'=>$file_name,
-						 'Type'=>$type
-					 );
-	      }
-	    }
-	  }
+		foreach ($_FILES as $file) {
+			// a field that takes several files (name="photos[]") holds a list of each value
+			foreach ((array) $file['tmp_name'] as $i => $tmp_name) {
+				if(!is_string($tmp_name) || !is_uploaded_file($tmp_name) || !filesize($tmp_name)){
+					continue; // no file chosen, an empty file, or not an upload
+				}
+				$this->files[] = array(
+					'Content'=> base64_encode(file_get_contents($tmp_name)),
+					'Name'=> is_array($file['name']) ? $file['name'][$i] : $file['name'],
+					'Type'=> is_array($file['type']) ? $file['type'][$i] : $file['type']
+				);
+			}
+		}
 	}
 	public function setHtmlContent($content){
 		$this->rendered_html = $content;

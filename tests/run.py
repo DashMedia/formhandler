@@ -5,7 +5,7 @@ run.py upgrade|fresh <site folder> <stand-ins folder> <new package> [<0.4.1 pack
 upgrade: 0.4.1 working, then broken by UpgradeMODX's Guzzle7, then repaired by the new package.
 fresh:   the new package alone on a blank site.
 """
-import email, http.cookiejar, json, pathlib, re, subprocess, sys, urllib.error, urllib.parse, urllib.request, uuid
+import email, http.cookiejar, json, pathlib, re, shutil, subprocess, sys, time, urllib.error, urllib.parse, urllib.request, uuid
 
 scenario, site, standins, package = sys.argv[1], *map(pathlib.Path, sys.argv[2:5])
 old_package = pathlib.Path(sys.argv[5]) if len(sys.argv) > 5 else None
@@ -52,7 +52,7 @@ def request(path, fields=None, files=None, opener=None):
         data = b""
         for key, value in (fields or {}).items():
             data += f'--{boundary}\r\nContent-Disposition: form-data; name="{key}"\r\n\r\n{value}\r\n'.encode()
-        for key, (name, content, kind) in files.items():
+        for key, (name, content, kind) in files if isinstance(files, list) else files.items():
             data += f'--{boundary}\r\nContent-Disposition: form-data; name="{key}"; filename="{name}"\r\nContent-Type: {kind}\r\n\r\n'.encode() + content + b"\r\n"
         data += f"--{boundary}--\r\n".encode()
         headers["Content-Type"] = "multipart/form-data; boundary=" + boundary
@@ -94,6 +94,10 @@ def accepted(label, status, location):
     check(f"{label}: visitor goes to the thank-you page", status == 302 and location == "/thank-you", (status, location))
 
 
+def told_not_sent(label, status, page):
+    check(f"{label}: visitor is told it was not sent", status == 500 and "Your form was not sent" in page and "phone or email us" in page and "PAGE Thank you" not in page, (status, page[:600]))
+
+
 def log_is_safe(label, logs):
     found = [s for s in SECRETS if s in logs]
     check(f"{label}: log holds no customer details or keys", not found, (found, logs))
@@ -112,7 +116,7 @@ def formhandler_settings():
          "formhandler.cm_list_id", "list1", "formhandler.cm_default_template", "template1")
 
 
-def upload_through_manager(expect_refusal=False):
+def upload_through_manager(expect_refusal=False, locked_file=None):
     """The route a person takes: Extras > Installer > Upload a package, then Install."""
     jar = http.cookiejar.CookieJar()
     opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
@@ -137,6 +141,10 @@ def upload_through_manager(expect_refusal=False):
     needs = connector("workspace/packages/getdependencies", signature=signature)
     print("       requirements shown by the Installer:", [(d["name"], d["constraints"], "installed" if d["installed"] else "missing") for d in needs["results"]])
     result = connector("workspace/packages/install", signature=signature)
+    if locked_file:
+        check("manager refuses it while a file can't be replaced", not result["success"], result)
+        check("reason logged", "Nothing was installed, because MODX is not allowed to change" in modx_log.read_text(errors="replace"), modx_log.read_text(errors="replace")[-1500:])
+        return
     if expect_refusal:
         check("manager refuses it while Guzzle7 is missing", not result["success"], result)
         check("nothing was installed", not (site / "core/components/formhandler").exists() and not modx("settings", "formhandler."))
@@ -156,6 +164,8 @@ def test_new_version():
     component = site / "core/components/formhandler"
     left = sorted(str(p.relative_to(component / "vendor")) for p in (component / "vendor").glob("*/*") if p.is_dir() and p.parent.name != "composer")
     check("only the two needed libraries are left", left == ["campaignmonitor/createsend-php", "wildbit/postmark-php"], left)
+    extra = [str(p) for name in ("tests", "samples") for p in (component / "vendor").glob(f"*/*/{name}")]
+    check("no library tests or samples on the site", not extra, extra)
     check("Slack file is gone", not (component / "lib/Slack_Client.php").exists())
 
     heading("What is installed")
@@ -219,11 +229,56 @@ def test_new_version():
 
     heading("Postmark refuses the email")
     set_mode(postmark="refuse")
-    status, location, _, calls, logs = submit()
-    accepted("Refused email", status, location)
+    status, _, page, calls, logs = submit()
+    told_not_sent("Refused email", status, page)
     check("reason logged", "[FormHandler] Enquiry email not sent: Invalid 'From' address." in logs, logs)
     check("contact still added", len(of(calls, "subscribe")) == 1, calls)
     log_is_safe("Refused email", logs)
+    set_mode(postmark="inactive")
+    status, _, page, _, logs = submit()
+    told_not_sent("Refused email that quotes the customer", status, page)
+    check("reason logged, address masked", "Found inactive addresses: [address]" in logs, logs)
+    log_is_safe("Refused email that quotes the customer", logs)
+    set_mode()
+
+    heading("Guzzle7 is removed later")
+    modx("guzzle7", "off")
+    status, _, page = request("/thank-you")
+    check("ordinary page still loads", status == 200 and "PAGE Thank you" in page, (status, page[:600]))
+    status, _, page, calls, logs = submit()
+    told_not_sent("No Guzzle7", status, page)
+    check("reason logged", "Postmark needs the Guzzle7 extra" in logs, logs)
+    modx("guzzle7", "on")
+    status, location, _, calls, _ = submit()
+    accepted("Guzzle7 back", status, location)
+
+    heading("FormHandler's files are missing")
+    component.rename(component.with_name("formhandler-away"))
+    status, _, page = request("/thank-you")
+    check("ordinary page still loads", status == 200 and "PAGE Thank you" in page, (status, page[:600]))
+    status, _, page, calls, logs = submit()
+    told_not_sent("Missing files", status, page)
+    component.with_name("formhandler-away").rename(component)
+
+    heading("Campaign Monitor stops answering")
+    set_mode(cm="hang")
+    started = time.time()
+    status, location, _, calls, logs = submit()
+    took = time.time() - started
+    accepted("No answer", status, location)
+    check("enquiry email still sent, visitor waits about 20 seconds at most", len(of(calls, "postmark")) == 1 and took < 30, (took, calls, logs))
+
+    heading("Contact who is already on the list")
+    set_mode(cm="existing")
+    status, location, _, calls, logs = submit({"from_page": contact})
+    accepted("Existing contact", status, location)
+    fields = [(f["Key"], f["Value"]) for f in of(calls, "subscribe")[0]["body"]["CustomFields"]] if of(calls, "subscribe") else None
+    check("keeps both old topics, phone number updated", fields == [("Topics", "Boats"), ("Topics", "Tides"), ("phone", CUSTOMER["phone"])], (fields, logs))
+    set_mode(cm="existing-no-fields")
+    status, location, _, calls, logs = submit()
+    accepted("Existing contact, plain form", status, location)
+    fields = [(f["Key"], f["Value"]) for f in of(calls, "subscribe")[0]["body"]["CustomFields"]] if of(calls, "subscribe") else None
+    check("plain form: still updated, old values kept", fields == [("Topics", "Boats"), ("Topics", "Tides"), ("phone", "old number")], (fields, logs))
     set_mode()
 
     heading("Site's own mail (SMTP)")
@@ -243,6 +298,13 @@ def test_new_version():
     accepted("Campaign Monitor email", status, location)
     sent = of(calls, "cm-email")
     check("one email accepted, with the file", len(sent) == 1 and sent[0]["body"]["ConsentToTrack"] == "Unchanged" and sent[0]["body"]["Attachments"][0]["Name"] == "photo.txt" and "[FormHandler]" not in logs, (calls, logs))
+    several = [("photos[]", ("a.txt", b"first", "text/plain")), ("photos[]", ("b.txt", b"second", "text/plain")), ("photos[]", ("empty.txt", b"", "text/plain")), ("extra", ("", b"", "application/octet-stream"))]
+    status, location, _, calls, logs = submit(files=several)
+    accepted("Several files in one field", status, location)
+    check("both files sent, empty ones skipped", [a["Name"] for c in of(calls, "cm-email") for a in c["body"]["Attachments"]] == ["a.txt", "b.txt"], (calls, logs))
+    status, location, _, calls, logs = submit(files=[("photos[]", ("", b"", "application/octet-stream"))])
+    accepted("Several-file field left empty", status, location)
+    check("email still sent", len(of(calls, "cm-email")) == 1, (calls, logs))
     modx("set", "formhandler.default_send_type", "postmark")
 
     heading("Two-step form")
@@ -260,9 +322,38 @@ def test_new_version():
     accepted("No email address or name", status, location)
     check("no email address: enquiry sent, no contact added", len(of(calls, "postmark")) == 1 and not of(calls, "subscribe"), calls)
     status, _, page, calls, logs = submit({"email_address": "not-an-email"})
-    check("bad email address: visitor is told, nothing sent", status == 400 and "Your form was not sent" in page and "PAGE Thank you" not in page and not calls, (status, page[:600], calls, logs))
+    check("bad email address: visitor is told, nothing sent", status == 400 and "Your form was not sent" in page and "email address does not look right" in page and "PAGE Thank you" not in page and not calls, (status, page[:600], calls, logs))
+    status, location, _, calls, _ = submit({"email_address": "pat.o'brien@example.test"})
+    accepted("Address with an apostrophe", status, location)
+    check("apostrophe: sent and added as typed", len(of(calls, "postmark")) == 1 and [c["body"]["EmailAddress"] for c in of(calls, "subscribe")] == ["pat.o'brien@example.test"], calls)
     status, location, _, calls, _ = submit({"interests[]": "one"})
     accepted("Tick-box list", status, location)
+
+
+def test_reinstall():
+    component = site / "core/components/formhandler"
+    heading("Clean-up step")
+    old = component / "vendor/guzzlehttp/guzzle"
+    loader = component / "vendor/composer/autoload_real.php"
+    original = loader.read_bytes()
+    old.mkdir(parents=True)
+    (old / "old.php").write_text("<?php")
+    loader.write_bytes(original + b"\n// not the shipped file\n")
+    modx("after-install", HERE.parent / "_build/resolvers/after_install.php")
+    check("deletes nothing while the new files are not proven", (old / "old.php").exists())
+    loader.write_bytes(original)
+    modx("after-install", HERE.parent / "_build/resolvers/after_install.php")
+    check("then clears the old library", not old.parent.exists() and (component / "vendor/wildbit/postmark-php").exists())
+
+    heading("Install again over a disabled plugin")
+    modx("plugin-disabled", 1)
+    modx("install-file", package)
+    check("still disabled", modx("plugin-disabled") is True)
+    modx("plugin-disabled", 0)
+    modx("install-file", package)
+    check("an enabled plugin stays enabled", modx("plugin-disabled") is False)
+    status, location, _, calls, _ = submit()
+    accepted("After reinstalling", status, location)
 
 
 def test_upgrade():
@@ -293,6 +384,13 @@ def test_upgrade():
     heading("Upgrade, through the manager")
     modx("set-chunk", "fh_html_field_template", "<div>EDITED [[+title]]: [[+value]]</div>")
     modx("set-tv-caption", "fh_to_email", "Edited caption")
+    component = site / "core/components/formhandler"
+    locked = component / "vendor/composer/autoload_real.php"
+    locked.chmod(0o444)
+    upload_through_manager(locked_file=locked)
+    locked.chmod(0o644)
+    status, _, page = request("/thank-you")
+    check("site still loads on the old version", status == 200 and "PAGE Thank you" in page and (component / "vendor/guzzlehttp").exists() and modx("settings", "formhandler.")["formhandler.version"] == "0.4.1", (status, page[:600]))
     before, plugin_before, tvs_before, chunks_before = modx("settings", "formhandler."), modx("plugin"), modx("tvs"), modx("chunks")
     upload_through_manager()
     after, plugin_after, tvs_after, chunks_after = modx("settings", "formhandler."), modx("plugin"), modx("tvs"), modx("chunks")
@@ -315,6 +413,7 @@ else:
     check("no default recipient", modx("settings", "formhandler.")["formhandler.to_email"] == "")
     formhandler_settings()
 test_new_version()
+test_reinstall()
 
 print(f"\n{passed} passed, {len(failures)} failed")
 for label in failures:

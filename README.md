@@ -46,13 +46,18 @@ All form fields are passed to CampaignMonitor along with a new `content` field w
 
 ## Errors
 
-If an email can't be sent or a contact can't be added, the visitor still reaches the thank-you page and the reason goes to the MODX error log. Look for `[FormHandler]`.
+- If the enquiry email can't be sent, the visitor is told to phone or email instead.
+- If only the Campaign Monitor contact fails, the enquiry has already been sent, so the visitor reaches the thank-you page as usual.
+
+Both are recorded in the MODX error log, without the form's contents. Look for `[FormHandler]`.
 
 ## Installing or upgrading
 
 Install the Guzzle7 extra first if the site doesn't have it: MODX refuses to install FormHandler without it. On a site running FormHandler 0.4, upgrade FormHandler straight afterwards, because Guzzle7 breaks 0.4's Postmark emails.
 
-In the MODX manager go to Extras > Installer, open the arrow beside Download Extras, choose "Upload a package" and pick the `.transport.zip` file. Then install it from the list. Upgrades keep the site's settings, chunks and template variables, and replace the FormHandler plugin.
+In the MODX manager go to Extras > Installer, open the arrow beside Download Extras, choose "Upload a package" and pick the `.transport.zip` file. Then install it from the list. Upgrades keep the site's settings, chunks and template variables, and replace the FormHandler plugin's code. A disabled plugin stays disabled.
+
+To go back, install the older version from the same list, over the top. Don't uninstall this one first. Version 0.4.1 overwrites the site's FormHandler chunks and template variables, and its Postmark emails don't work while Guzzle7 is installed.
 
 ## Building a package
 

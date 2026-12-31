@@ -1,4 +1,9 @@
 <?php
+// Campaign Monitor's library waits up to 120 seconds by default, with the visitor waiting too.
+// Must be set before any of its classes load.
+defined('CS_REST_SOCKET_TIMEOUT') or define('CS_REST_SOCKET_TIMEOUT', 20);
+defined('CS_REST_CALL_TIMEOUT') or define('CS_REST_CALL_TIMEOUT', 20);
+
 class Form_Processor{
     public $send_email;
     public $subscribe;
@@ -232,6 +237,10 @@ class Form_Processor{
         }
     }
 
+    /**
+     * Sends the enquiry, adds the contact and redirects to the thank-you page.
+     * Returns false if the enquiry email could not be sent.
+     */
     public function process()
     {
         //will not reach here if there where any problems with variables unless there were no variables, check that they are set
@@ -240,13 +249,18 @@ class Form_Processor{
             // Send the enquiry first, so a problem with the mailing list can't lose it.
             // sendMail() renames the fields for display, so keep the originals for the list.
             $submitted_fields = $this->fields;
+            $sent = true;
             if($this->send_email){
-                $this->sendMail();
+                $sent = $this->sendMail();
             }
             $this->fields = $submitted_fields;
 
             if($this->subscribe && !empty($this->fields['email_address'])){
                 $this->addSubscriber();
+            }
+
+            if(!$sent){
+                return false;
             }
 
             header('Location: /'.$_GET['q'] ); // redirect to self to prevent reload issue
@@ -302,9 +316,11 @@ class Form_Processor{
             $email_handler->setHtmlContent($content_generator->getHtml());
             $email_handler->setPlainContent($content_generator->getPlainText());
             $email_handler->send($this->to_address, null);
+            return true;
 
         } catch (Throwable $e) {
             $this->logError('Enquiry email not sent', $e);
+            return false;
         }
     }
 
@@ -314,7 +330,9 @@ class Form_Processor{
      */
     private function logError($summary, $e)
     {
-        $this->modx->log(modX::LOG_LEVEL_ERROR, '[FormHandler] '.$summary.': '.$e->getMessage());
+        // services sometimes quote the customer's address back
+        $message = preg_replace('/[^\s<>,;:"\'()]+@[^\s<>,;:"\'()]+/', '[address]', $e->getMessage());
+        $this->modx->log(modX::LOG_LEVEL_ERROR, '[FormHandler] '.$summary.': '.$message);
     }
 
     private function addSubscriber()

@@ -4,7 +4,7 @@ The test machine's hosts file points the two API addresses here, so FormHandler 
 and nothing can reach the real services. Every request is written to a log the tests read.
 Usage: stand_ins.py <folder with cert.pem and key.pem>
 """
-import base64, json, pathlib, socketserver, ssl, sys, threading
+import base64, json, pathlib, socketserver, ssl, sys, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 folder = pathlib.Path(sys.argv[1])
@@ -42,12 +42,17 @@ class Api(BaseHTTPRequestHandler):
             record(entry)
             if now.get("postmark") == "refuse":
                 return self.answer(422, {"ErrorCode": 300, "Message": "Invalid 'From' address."})
+            if now.get("postmark") == "inactive":
+                return self.answer(422, {"ErrorCode": 406, "Message": "You tried to send to recipient(s) that have been marked as inactive. Found inactive addresses: customer@example.test."})
             return self.answer(200, {"ErrorCode": 0, "Message": "OK", "MessageID": "1", "To": body["To"]})
 
         record(entry)
         if now.get("cm") == "drop":
             self.close_connection = True
             self.connection.close()
+            return
+        if now.get("cm") == "hang":
+            time.sleep(150)
             return
         user = base64.b64decode(self.headers.get("Authorization", "Basic ")[6:]).decode().split(":")[0]
         if user != GOOD_KEY:
@@ -57,6 +62,11 @@ class Api(BaseHTTPRequestHandler):
             if (body or {}).get("ConsentToTrack") not in ("Yes", "No", "Unchanged") and "/v3.1/" not in path:
                 return self.answer(400, {"Code": 974, "Message": "Consent to track value is invalid or not provided"})
             return self.answer(202, [{"MessageID": "1", "Recipient": "x", "Status": "Accepted"}])
+        if "/subscribers/" in path and self.command == "GET" and now.get("cm") in ("existing", "existing-no-fields"):
+            return self.answer(200, {"EmailAddress": "customer@example.test", "Name": "Old Name", "State": "Active", "CustomFields": [
+                {"Key": "Topics", "Value": "Boats"}, {"Key": "Topics", "Value": "Tides"}, {"Key": "phone", "Value": "old number"}]})
+        if path.endswith("/customfields.json") and now.get("cm") == "existing-no-fields":
+            return self.answer(500, {"Code": 500, "Message": "Internal Server Error"})
         if "/subscribers/" in path and self.command == "GET":
             return self.answer(400, {"Code": 203, "Message": "Subscriber not in list or has already been removed."})
         if "/subscribers/" in path:

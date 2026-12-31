@@ -42,6 +42,7 @@ class Field_Validator{
 	                        $param = $match[2];
 	                    }
 
+	                    $typed = $this->fields[$field];
 	                    $this->fields[$field] = $this->clean($this->fields[$field]);
 
 	                    //if the field is a checkbox group create string
@@ -50,7 +51,9 @@ class Field_Validator{
 
 	                    // Call the function that corresponds to the rule
 	                    if (!empty($rule)){
-	                        $result = $this->$rule($this->fields[$field], $param);
+	                        // check an email address as it was typed: cleaning turns ' and & into HTML codes
+	                        $value = ($rule === 'email' && is_string($typed)) ? trim($typed) : $this->fields[$field];
+	                        $result = $this->$rule($value, $param);
 	                    }
 
 	                    // Handle errors

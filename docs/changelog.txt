@@ -9,10 +9,14 @@
 - Remove the Slack error reports. Problems now go to the MODX error log, without form contents or keys
 - Fix the plain-text part of Postmark and SMTP emails, which was always empty
 - Fix crashes when Campaign Monitor refuses a custom field, and when a form's page has been deleted
-- Tell the visitor when a form is not sent because the email address isn't valid
+- Tell the visitor when their form was not sent, instead of showing the thank-you page or an error page
+- Accept email addresses with an apostrophe or &
+- Send forms that take several files in one field, and skip empty files
+- Stop waiting for Campaign Monitor after 20 seconds and Postmark after 30, as before
 - Work on PHP 8
 - Upgrades keep a site's own chunks and template variables
 - New installs start with no recipient address
+- Refuse to install over files MODX can't replace, before anything is changed
 - Remove test tools from the package, and clear old library files left by earlier versions
 - Replace Repoman with a build script. See "Building a package" in README.md
 

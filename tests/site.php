@@ -109,6 +109,30 @@ switch ($command) {
         $out['id'] = $page->get('id');
         break;
 
+    case 'guzzle7': // on|off, what its own install and uninstall steps do
+        if ($args[0] === 'off') {
+            $modx->removeExtensionPackage('guzzle7');
+        } else {
+            $modx->addExtensionPackage('guzzle7', '[[++core_path]]components/guzzle7/model/', array('serviceName' => 'guzzle7', 'serviceClass' => 'Guzzle7'));
+        }
+        break;
+
+    case 'plugin-disabled': // [0|1]
+        $plugin = $modx->getObject('modPlugin', array('name' => 'FormHandler'));
+        if (isset($args[0])) {
+            $plugin->set('disabled', (bool) $args[0]);
+            $plugin->save();
+        }
+        $out = (bool) $plugin->get('disabled');
+        break;
+
+    case 'after-install': // path to after_install.php
+        $modx->loadClass('transport.xPDOTransport', XPDO_CORE_PATH, true, true);
+        $object = $modx->newObject('modCategory');
+        $options = array(xPDOTransport::PACKAGE_ACTION => xPDOTransport::ACTION_UPGRADE);
+        $out = include $args[0];
+        break;
+
     case 'class-files': // where each class really loads from, in the order a page loads them
         include_once MODX_CORE_PATH . 'components/formhandler/vendor/autoload.php';
         foreach ($args as $class) {

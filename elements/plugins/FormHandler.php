@@ -6,11 +6,30 @@
  */
 
 $core_path = $modx->getOption('formhandler.core_path', null, MODX_CORE_PATH.'components/formhandler/');
-include_once $core_path .'vendor/autoload.php';
+$fh_ready = is_file($core_path .'vendor/autoload.php');
+if($fh_ready){
+    include_once $core_path .'vendor/autoload.php';
+}
+
 switch ($modx->event->name) {
 
     case 'OnWebPageInit':
         if(isset($_POST['formhandler'])){
+            // Tell the visitor and stop. Otherwise MODX goes on to show the thank-you page
+            // for an enquiry that wasn't sent.
+            $fh_not_sent = function($status, $message){
+                http_response_code($status);
+                header('Content-Type: text/html; charset=UTF-8');
+                exit('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Form not sent</title></head>'
+                    .'<body><h1>Your form was not sent</h1><p>'.$message.'</p></body></html>');
+            };
+            $fh_try_another_way = 'Sorry, something went wrong at our end. Please phone or email us instead.';
+
+            if(!$fh_ready){
+                $modx->log(modX::LOG_LEVEL_ERROR, '[FormHandler] Enquiry not sent: the files in '.$core_path.' are missing.');
+                $fh_not_sent(500, $fh_try_another_way);
+            }
+
             $form_processor = new Form_Processor($modx);
 
             if(isset($_POST['fh_2step'])){
@@ -24,15 +43,12 @@ switch ($modx->event->name) {
                 }
             }
 
-            if($form_processor->validate()){
-                //validation passed, continue to email/subscribe
-                $form_processor->process();
-            } else {
-                // Stop here, or MODX goes on to show the thank-you page for an enquiry that wasn't sent
-                http_response_code(400);
-                header('Content-Type: text/html; charset=UTF-8');
-                exit('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Form not sent</title></head>'
-                    .'<body><p>Your form was not sent, because the email address does not look right. Please go back, check it and send the form again.</p></body></html>');
+            if(!$form_processor->validate()){
+                $fh_not_sent(400, 'The email address does not look right. Please go back, check it and send the form again.');
+            }
+            // redirects to the thank-you page when all is well
+            if($form_processor->process() === false){
+                $fh_not_sent(500, $fh_try_another_way);
             }
         }
         break;
