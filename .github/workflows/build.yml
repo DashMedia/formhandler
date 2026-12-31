@@ -74,7 +74,7 @@ jobs:
         with:
           php-version: ${{ matrix.php }}
           extensions: pdo_mysql, curl, zip, gd, simplexml, mbstring
-          ini-values: display_errors=0, log_errors=1, memory_limit=512M, upload_max_filesize=32M, post_max_size=32M, curl.cainfo=/etc/ssl/certs/ca-certificates.crt, openssl.cafile=/etc/ssl/certs/ca-certificates.crt
+          ini-values: display_errors=0, log_errors=1, memory_limit=512M, upload_max_filesize=8M, post_max_size=32M, curl.cainfo=/etc/ssl/certs/ca-certificates.crt, openssl.cafile=/etc/ssl/certs/ca-certificates.crt
       - run: tests/setup-site.sh "$RUNNER_TEMP/site" modx_test
       - name: Start the stand-ins for Postmark, Campaign Monitor and mail
         run: |

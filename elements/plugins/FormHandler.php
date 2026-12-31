@@ -15,10 +15,14 @@ switch ($modx->event->name) {
 
     case 'OnWebPageInit':
         // PHP throws away everything in a form that is over the server's size limit
+        $fh_limit = trim(ini_get('post_max_size'));
+        $fh_units = array('k' => 1024, 'm' => 1048576, 'g' => 1073741824);
+        $fh_unit = strtolower(substr($fh_limit, -1));
+        $fh_limit = (int) $fh_limit * (isset($fh_units[$fh_unit]) ? $fh_units[$fh_unit] : 1);
         $fh_too_large = isset($_SERVER['REQUEST_METHOD'], $_SERVER['CONTENT_TYPE'], $_SERVER['CONTENT_LENGTH'])
             && $_SERVER['REQUEST_METHOD'] === 'POST'
             && stripos($_SERVER['CONTENT_TYPE'], 'multipart/form-data') === 0
-            && $_SERVER['CONTENT_LENGTH'] > 0 && empty($_POST) && empty($_FILES);
+            && $fh_limit > 0 && $_SERVER['CONTENT_LENGTH'] > $fh_limit && empty($_POST) && empty($_FILES);
 
         if($fh_too_large || isset($_POST['formhandler'])){
             // Tell the visitor and stop. Otherwise MODX goes on to show the thank-you page

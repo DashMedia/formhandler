@@ -77,7 +77,7 @@ class Form_Processor{
         $send_type = $this->modx->getOption('formhandler.default_send_type', null, null);
         $email_subject = $this->modx->getOption('formhandler.email_subject', null, null);
         $store_in_session = $this->modx->getOption('formhandler.store_in_session', null, null);
-        $store_in_session = $this->modx->getOption('formhandler.cm_variables_to_store', null, null);
+        $cm_variables_to_store = $this->modx->getOption('formhandler.cm_variables_to_store', null, null);
 
         if(is_null($this->from_id) && !is_null($from_id)){
             $this->from_id = $from_id;
@@ -119,7 +119,7 @@ class Form_Processor{
         if($id > 0){
             $tempDoc = $this->modx->getObject('modResource',$id);
             if(is_null($tempDoc)){ // page has been deleted or never existed, fall back to system settings
-                $this->form_page_missing = true;
+                $this->form_page_missing = is_null($this->send_email); // fine if a page already read made the choice
                 $this->modx->log(modX::LOG_LEVEL_ERROR, '[FormHandler] A form was sent from page '.(int) $id.', which no longer exists. Using the system settings instead.');
                 return;
             }
@@ -259,7 +259,8 @@ class Form_Processor{
             $this->fields = $submitted_fields;
 
             $added = false;
-            if($this->subscribe && !empty($this->fields['email_address'])){
+            $has_address = !empty($this->fields['email_address']);
+            if($this->subscribe && $has_address){
                 $added = $this->addSubscriber();
             }
 
@@ -268,7 +269,9 @@ class Form_Processor{
             } elseif($this->form_page_missing){
                 $received = false; // the page may have been the one that turned email on
             } else {
-                $received = $added || !$this->subscribe; // a site can choose to use neither
+                // with nobody to add, a form can still be there to store its answers for the next page,
+                // and a site can choose to use neither
+                $received = $added || !$this->subscribe || (!$has_address && $this->store_in_session);
             }
             if(!$received){
                 return false;
@@ -303,6 +306,10 @@ class Form_Processor{
         /////////////////////////
         try {
             $this->cleanFields($this->fields); // clean fields before we send
+            $missing_files = $this->files_not_received();
+            if($missing_files){
+                $this->fields['Files not received'] = implode(', ', $missing_files);
+            }
             $content_generator = new Content_Generator($this->fields, $this->modx);
 
             $email_handler = null;
@@ -333,6 +340,29 @@ class Form_Processor{
             $this->logError('Enquiry email not sent', $e);
             return false;
         }
+    }
+
+    /**
+     * Names of the files a visitor chose that this email can't include, so whoever reads it can ask for them.
+     */
+    private function files_not_received()
+    {
+        $names = array();
+        foreach ($_FILES as $file) {
+            foreach ((array) $file['error'] as $i => $error) {
+                $name = is_array($file['name']) ? $file['name'][$i] : $file['name'];
+                if($error === UPLOAD_ERR_NO_FILE || !is_string($name)){
+                    continue;
+                }
+                if($error === UPLOAD_ERR_OK && $this->send_type === 'campaignmonitor'){
+                    continue; // attached
+                }
+                // MODX cleans form fields but not file names, and would run any tags in one
+                $name = substr(preg_replace('/[^A-Za-z0-9 ._-]/', '_', $name), 0, 100);
+                $names[] = $name.($error === UPLOAD_ERR_INI_SIZE || $error === UPLOAD_ERR_FORM_SIZE ? ' (too large)' : '');
+            }
+        }
+        return $names;
     }
 
     /**

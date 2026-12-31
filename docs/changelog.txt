@@ -12,6 +12,8 @@
 - Tell the visitor when their form was not sent, instead of showing the thank-you page or an error page. This includes files over the server's size limit
 - Accept email addresses with an apostrophe or &
 - Send forms that take several files in one field, and skip empty files
+- List any files the email couldn't carry, so they can be asked for
+- Use the formhandler.store_in_session and formhandler.cm_variables_to_store settings, which were mixed up
 - Stop waiting for Campaign Monitor after 20 seconds and Postmark after 30, as before
 - Work on PHP 8
 - Upgrades keep a site's own chunks and template variables

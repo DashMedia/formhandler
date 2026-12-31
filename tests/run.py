@@ -305,7 +305,17 @@ def test_new_version():
     status, location, _, calls, logs = submit(files=[("photos[]", ("", b"", "application/octet-stream"))])
     accepted("Several-file field left empty", status, location)
     check("email still sent", len(of(calls, "cm-email")) == 1, (calls, logs))
+    status, location, _, calls, logs = submit(files=[("photos[]", ("a.txt", b"first", "text/plain")), ("photos[]", ("big [[+subject]].jpg", b"0" * (9 * 1024 * 1024), "image/jpeg"))])
+    accepted("One file too large", status, location)
+    sent = [c["body"] for c in of(calls, "cm-email")]
+    check("the other file is sent, and the email names the missing one", len(sent) == 1 and [a["Name"] for a in sent[0]["Attachments"]] == ["a.txt"] and "big ___subject__.jpg (too large)" in json.dumps(sent[0]), (json.dumps(sent)[:1500], logs))
     modx("set", "formhandler.default_send_type", "postmark")
+    status, location, _, calls, logs = submit(files={"photo": ("site.jpg", b"photo", "image/jpeg"), "other": ("", b"", "application/octet-stream")})
+    accepted("Postmark, with a file attached", status, location)
+    body = of(calls, "postmark")[0]["body"] if of(calls, "postmark") else {}
+    check("email names the file it can't carry, in both parts", all("Files not received" in body.get(k, "") and "site.jpg" in body.get(k, "") for k in ("HtmlBody", "TextBody")), (body, logs))
+    status, _, _, calls, _ = submit()
+    check("no such note without files", "Files not received" not in json.dumps(of(calls, "postmark")), calls)
 
     heading("Two-step form")
     status, _, _, calls, logs = submit({"fh_2step": "1"})
@@ -320,6 +330,12 @@ def test_new_version():
     check("deleted page: email still sent", len(of(calls, "postmark")) == 1, calls)
     status, _, page, calls, logs = submit(files={"photo": ("big.jpg", b"0" * (33 * 1024 * 1024), "image/jpeg")})
     check("files over the server's limit: visitor is told, and it is logged", status == 413 and "too large" in page and "PAGE Thank you" not in page and "larger than the server allows" in logs, (status, page[:600], logs[-800:]))
+    status, _, page = request("/thank-you", {}, {"nothing": ("", b"", "application/octet-stream")})
+    check("another add-on's nearly empty upload is left alone", status == 200 and "PAGE Thank you" in page, (status, page[:600]))
+    boundary = "x" * 20
+    empty = urllib.request.Request(BASE + "/thank-you", f"--{boundary}--\r\n".encode(), {"Content-Type": "multipart/form-data; boundary=" + boundary})
+    response = urllib.request.urlopen(empty, timeout=60)
+    check("and so is one with no fields at all", response.status == 200 and "PAGE Thank you" in response.read().decode())
 
     heading("Email switched off (mailing list only)")
     modx("set", "formhandler.send_email", 0)
@@ -333,6 +349,12 @@ def test_new_version():
     status, _, page, _, logs = submit({"from_page": "99999"})
     told_not_sent("Deleted page, email off by default", status, page)
     check("deleted page is logged", "from page 99999, which no longer exists" in logs, logs)
+    modx("set", "formhandler.store_in_session", 1)
+    status, location, _, calls, _ = submit(drop=("email_address", "name"))
+    accepted("No address, answers stored for the next page", status, location)
+    modx("set", "formhandler.store_in_session", 0)
+    status, _, page, _, _ = submit(drop=("email_address", "name"))
+    told_not_sent("No address, nothing stored", status, page)
     modx("set", "formhandler.subscribe", 0)
     status, location, _, calls, _ = submit()
     accepted("Email and list both switched off on purpose", status, location)

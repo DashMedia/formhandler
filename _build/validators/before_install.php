@@ -23,7 +23,8 @@ if (!is_dir($component) && (is_link($component) || !is_writable(dirname($compone
         new RecursiveCallbackFilterIterator(
             new RecursiveDirectoryIterator($component, FilesystemIterator::SKIP_DOTS),
             function ($entry) {
-                return $entry->getFilename() !== '.git' && !$entry->isLink();
+                $broken_link = $entry->isLink() && !file_exists($entry->getPathname());
+                return $entry->getFilename() !== '.git' && !$broken_link;
             }
         ),
         RecursiveIteratorIterator::SELF_FIRST,

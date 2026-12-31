@@ -61,15 +61,26 @@ In the MODX manager go to Extras > Installer, open the arrow beside Download Ext
 
 ### Going back to the older version
 
-Back up the site's files and database before upgrading. To go back, restore that backup, or right-click FormHandler in the Installer, choose Uninstall and pick the option that restores what was there before. That works only if this version was installed once: installing it a second time replaces the saved copy. Two unused chunks stay behind, `fh_text_email_template` and `fh_text_field_template`.
+Back up the site's files and database before upgrading, so you can restore them if you need to.
 
-Don't use Remove, or Uninstall with its default option. Both delete FormHandler's files and leave its plugin on, so every form is refused.
+You can also go back in the manager. In Extras > Installer, click the Uninstall button under FormHandler's name. In the window that opens, change the choice from Preserve to **Restore**, then click Uninstall. Choose carefully:
+
+- **Restore** brings back the older version.
+- **Preserve** (already selected) and the separate Remove button delete FormHandler's files and leave its plugin on, so every form is refused.
+- **Uninstall** removes FormHandler completely, so visitors see the thank-you page but their enquiry goes nowhere.
+
+After a Restore:
+
+- The Installer still lists the newer version, now as Not Installed. That is normal: the older version is running. Clicking Install upgrades again.
+- Two unused chunks stay behind, `fh_text_email_template` and `fh_text_field_template`.
+
+Restore only works if this version was installed once. Installing it a second time over the top replaces the saved copy of the older one.
 
 Version 0.4.1's Postmark emails don't work while Guzzle7 is installed.
 
 ## Limits
 
-- Only Campaign Monitor emails carry attached files. Postmark and SMTP emails leave them out.
+- Only Campaign Monitor emails carry attached files. Postmark and SMTP emails list the files' names under "Files not received". So does any email when a single file is over the server's limit (`upload_max_filesize`).
 
 ## Building a package
 
