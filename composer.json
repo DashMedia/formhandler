@@ -1,10 +1,10 @@
 {
-  "name": "DashMedia/formhandler",
+  "name": "dashmedia/formhandler",
   "description": "Form processing system with Campaign Monitor, SMTP, and Postmark support.",
   "type": "modx-package",
   "keywords": ["modx", "formhandler"],
   "homepage": "https://github.com/DashMedia/formhandler",
-  "license": "GPL-2.0+",
+  "license": "GPL-2.0-or-later",
   "authors": [
     {
       "name": "Jason Carney",
@@ -25,26 +25,21 @@
     "source": "https://github.com/DashMedia/formhandler.git"
   },
   "require": {
-    "php": ">=7.0",
-    "wildbit/postmark-php": "~2.6",
-    "campaignmonitor/createsend-php": "~5.1"
+    "php": ">=7.3",
+    "wildbit/postmark-php": "~4.0.5",
+    "campaignmonitor/createsend-php": "~7.1.1"
+  },
+  "replace": {
+    "guzzlehttp/guzzle": "^7.0"
   },
   "autoload": {
-    "classmap": ["model/", "lib/"]
+    "classmap": ["lib/"]
   },
-  "extra": {
-    "package_name": "FormHandler",
-    "namespace": "formhandler",
-    "version": "0.4.1",
-    "release": "beta",
-    "category": "Form Handler",
-    "docs_path" : "docs/",
-    "seeds_path": ["model/seeds/"]
-  },
-  "require-dev": {
-    "phpunit/phpunit": "^5.7"
-  },
-  "scripts": {
-    "test": "phpunit"
+  "config": {
+    "platform": {
+      "php": "7.3.0"
+    },
+    "platform-check": false,
+    "prepend-autoloader": false
   }
 }

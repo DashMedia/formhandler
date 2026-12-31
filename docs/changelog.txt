@@ -1,5 +1,20 @@
 # Changelog for FormHandler
 
+## FormHandler 0.5.0-beta
+
+- Needs PHP 7.3 or newer and the Guzzle7 extra. The MODX installer fetches Guzzle7 if it is missing
+- FormHandler no longer carries its own copy of Guzzle, which crashed Postmark emails on sites where Guzzle7 was installed (for example by UpgradeMODX)
+- Update "wildbit/postmark-php" to "~4.0.5" and "campaignmonitor/createsend-php" to "~7.1.1"
+- Send the enquiry email before adding the contact to Campaign Monitor, so a refused contact can't lose an enquiry
+- Remove the Slack error reports. Problems now go to the MODX error log, without form contents or keys
+- Fix the plain-text part of Postmark and SMTP emails, which was always empty
+- Fix crashes when Campaign Monitor refuses a custom field, and when a form's page has been deleted
+- Work on PHP 8
+- Upgrades keep a site's own chunks and template variables
+- New installs start with no recipient address
+- Remove test tools from the package, and clear old library files left by earlier versions
+- Replace Repoman with a build script. See "Building a package" in README.md
+
 ## FormHandler 0.4.1-beta
 
 - Casting the custom-feilds variable into an array in CM_API in case its empty or not valid the loop doesnot process it

@@ -139,7 +139,7 @@ class Field_Validator{
 
 	private function clean($str)
 	{
-	    $str = is_array($str) ? array_map(array("ProcessForm", 'clean'), $str) : str_replace('\\', '\\\\', strip_tags(trim(htmlspecialchars((get_magic_quotes_gpc() ? stripslashes($str) : $str), ENT_QUOTES))));
+	    $str = is_array($str) ? array_map(array($this, 'clean'), $str) : str_replace('\\', '\\\\', strip_tags(trim(htmlspecialchars($str, ENT_QUOTES))));
 	    return $str;
 	}
 }

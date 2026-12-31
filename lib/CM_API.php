@@ -17,8 +17,8 @@ class CM_API{
 
 	public function __construct($api_key, $list_id)
 	{
-		$this->$api_key = $api_key;
-		$this->$list_id = $list_id;
+		$this->api_key = $api_key;
+		$this->list_id = $list_id;
 		$this->typesWithOptions = array(
 			'MultiSelectOne',
 			'MultiSelectMany'
@@ -34,6 +34,19 @@ class CM_API{
 
 	}
 
+	/**
+	 * Campaign Monitor's own error code and message, as text.
+	 */
+	public static function describe_error($result)
+	{
+		$response = $result->response;
+		if(is_object($response) && isset($response->Message)){
+			$code = isset($response->Code) ? ' (code '.$response->Code.')' : '';
+			return $response->Message.$code;
+		}
+		return 'HTTP status '.$result->http_status_code;
+	}
+
 	public function subscribe($name, $email_address)
 	{
 		$this->name = $name;
@@ -44,7 +57,9 @@ class CM_API{
 		$options = array(
 			'Name' => $this->name,
 			'EmailAddress' => $this->email_address,
-			'Resubscribe' => true
+			'Resubscribe' => true,
+			// keeps any tracking preference Campaign Monitor already holds
+			'ConsentToTrack' => 'Unchanged'
 		);
 
 		$user_details = $this->get_subscriber();
@@ -63,18 +78,22 @@ class CM_API{
 
 		$api_result = $this->subscribers_connection->add($options);
 		if(!$api_result->was_successful()){
-			throw new Exception('Unable to add subscriber: '.$api_result->report_error);
+			throw new Exception('Unable to add subscriber: '.self::describe_error($api_result));
 		}
 	}
 
 
 	public function process_custom_fields(&$current_values = null)
 	{
-		$existing_custom_fields = $this->lists_connection->get_custom_fields()->response;
+		$custom_fields_result = $this->lists_connection->get_custom_fields();
+		$existing_custom_fields = $custom_fields_result->response;
 
 		if(is_null($current_values) && is_null($this->custom_fields)){
 			//no custom field values to deal with
 			return false;
+		}
+		if(!$custom_fields_result->was_successful()){
+			throw new Exception('Unable to read custom fields: '.self::describe_error($custom_fields_result));
 		}
 		foreach((array) $this->custom_fields as $key => &$value){
 			// iterate through fields, making sure they exist, and that the value is a viable option.
@@ -97,7 +116,7 @@ class CM_API{
 				if($api_result->was_successful()){
 					$value['Key'] = $api_result->response;
 				} else {
-					throw new Exception("Error adding new custom field: ".$api_result->response);
+					throw new Exception("Error adding new custom field: ".self::describe_error($api_result));
 				}
 			}
 
@@ -110,7 +129,7 @@ class CM_API{
 					);
 
 				if(!$api_result->was_successful()){
-					throw new Exception("Error adding new option to custom field: ".$api_result->response);
+					throw new Exception("Error adding new option to custom field: ".self::describe_error($api_result));
 				}
 
 				$value['Options'][] = $value['Value'];

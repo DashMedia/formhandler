@@ -16,6 +16,9 @@ class Postmark_Send implements Email_Send
 	{
 		$this->postmark_sender = $modx->getOption('formhandler.postmark_sender',null);
 		$this->postmark_server_token = $modx->getOption('formhandler.postmark_token',null);
+		if(!class_exists('GuzzleHttp\Client')){
+			throw new Exception('Postmark needs the Guzzle7 extra, which is not installed');
+		}
 		$this->postmark_client = new PostmarkClient($this->postmark_server_token);
 
 		$this->modx = $modx;
@@ -37,7 +40,7 @@ class Postmark_Send implements Email_Send
 	}
 	public function setPlainContent($content){
 		$text_email_tpl = $this->modx->getOption('formhandler.text_email', null);
-		$content = $this->modx->getChunk($html_email_tpl, array(
+		$content = $this->modx->getChunk($text_email_tpl, array(
 			'subject'=>$this->subject,
 			'fields'=> $content
 			));

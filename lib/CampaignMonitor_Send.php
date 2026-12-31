@@ -86,12 +86,13 @@ class CampaignMonitor_Send implements Email_Send
 			$message['Attachments'] = $this->files;
 		}
 
-		$result = $cm_transactional_send->send($message);
+		// 'Unchanged' keeps any tracking preference Campaign Monitor already holds
+		$result = $cm_transactional_send->send($message, 'Unchanged');
 		if(!is_array($result->response)){
-			throw new Exception('CampaignMonitor_Send Error: '.$result->response->Message);
+			throw new Exception('Campaign Monitor email: '.CM_API::describe_error($result));
 		}
 		if($result->response[0]->Status != 'Accepted'){
-			throw new Exception('CampaignMonitor_Send Error: '.$result->response);
+			throw new Exception('Campaign Monitor email: status '.$result->response[0]->Status);
 		}
 	}
 }

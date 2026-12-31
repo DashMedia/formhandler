@@ -38,10 +38,35 @@ All form fields are passed to CampaignMonitor along with a new `content` field w
 - `$email_handler->rendered_html`: contents of HTML which is going to be sent, you can modify this to send somthing different
 - `$email_handler->rendered_text_only`: plain text version of email, you can modify this to send somthing different
 
+## Requirements
+
+- MODX Revolution 2.8 (tested on 2.8.10)
+- PHP 7.3 or newer (tested on 7.3, 7.4 and 8.2)
+- The Guzzle7 extra, which the MODX installer fetches if it is missing
+
+## Errors
+
+If an email can't be sent or a contact can't be added, the visitor still reaches the thank-you page and the reason goes to the MODX error log. Look for `[FormHandler]`.
+
+## Installing or upgrading
+
+In the MODX manager go to Extras > Installer, open the arrow beside Download Extras, choose "Upload a package" and pick the `.transport.zip` file. Then install it from the list. Upgrades keep the site's settings, chunks and template variables, and replace the FormHandler plugin.
+
+## Building a package
+
+GitHub Actions builds and tests a package on every push to `develop` or a `feature/` branch. Download `formhandler-package` from the run's page.
+
+To build one by hand, with PHP 7.3 or newer, Composer and any MODX 2.8 site:
+
+```
+composer install --no-dev --optimize-autoloader
+php _build/build.php /path/to/modx
+```
+
+The version number is in `_build/build.config.php`.
+
 Author: Jason Carney (jaycarney), Jonathan Haslett (jonathanhaslett), Aayush Sapkota (aayushsapkota)
 
-Copyright 2015 - 2019
+Copyright 2015 - 2026
 
 Official Documentation: https://github.com/DashMedia/formhandler
-
-Built using Repoman https://github.com/craftsmancoding/repoman

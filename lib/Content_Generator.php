@@ -41,7 +41,7 @@ class Content_Generator
 
 			foreach ($value as $title => $field) {
 				$sub_heading_level = $heading_level + 1;
-				$nested_values .= $this->field_html($title, $field, $sub_heading_level, $field_tpl);
+				$nested_values .= $this->field_html($title, $field, $sub_heading_level, $field_tpl, $wrap_in_p);
 			}
 
 			$return_html = $this->modx->getChunk($field_tpl,

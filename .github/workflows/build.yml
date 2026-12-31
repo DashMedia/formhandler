@@ -1,0 +1,100 @@
+name: Build and test
+
+on:
+  push:
+    branches: [develop, 'feature/**']
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  MODX_VERSION: 2.8.10-pl
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    services: &database
+      database:
+        image: mariadb:10.6
+        env:
+          MARIADB_ROOT_PASSWORD: root
+        ports: ['3306:3306']
+        options: --health-cmd="mariadb-admin ping -uroot -proot" --health-interval=5s --health-retries=20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
+        with:
+          php-version: '7.3'
+          extensions: pdo_mysql, curl, zip, gd, simplexml, mbstring
+          tools: composer:v2
+      - name: Check the PHP files
+        run: find _build elements/plugins lib lexicon tests -name '*.php' -print0 | xargs -0 -n1 php -l
+      - run: composer install --no-dev --optimize-autoloader --no-interaction
+      - run: tests/setup-site.sh "$RUNNER_TEMP/site" modx_build
+      - run: php _build/build.php "$RUNNER_TEMP/site"
+      - name: Show the package
+        run: sha256sum _packages/*.zip && ls -l _packages/*.zip && unzip -l _packages/*.zip | awk '{print $4}' | cut -d/ -f1-9 | sort -u | head -80
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: formhandler-package
+          path: |
+            _packages/*.transport.zip
+            composer.lock
+          if-no-files-found: error
+
+  test:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {php: '7.3', scenario: upgrade}
+          - {php: '7.4', scenario: upgrade}
+          - {php: '7.4', scenario: fresh}
+          - {php: '8.2', scenario: fresh}
+    name: PHP ${{ matrix.php }}, ${{ matrix.scenario }}
+    runs-on: ubuntu-24.04
+    services: *database
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: formhandler-package
+          path: package
+      - name: Fetch the 0.4.1 package
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download 0.4.1-beta --repo DashMedia/formhandler --pattern '*.transport.zip' --dir old
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: pdo_mysql, curl, zip, gd, simplexml, mbstring
+          ini-values: display_errors=0, log_errors=1, memory_limit=512M, upload_max_filesize=32M, post_max_size=32M, curl.cainfo=/etc/ssl/certs/ca-certificates.crt, openssl.cafile=/etc/ssl/certs/ca-certificates.crt
+      - run: tests/setup-site.sh "$RUNNER_TEMP/site" modx_test
+      - name: Start the stand-ins for Postmark, Campaign Monitor and mail
+        run: |
+          mkdir -p "$RUNNER_TEMP/standins" && cd "$RUNNER_TEMP/standins"
+          openssl req -x509 -newkey rsa:2048 -nodes -days 2 -keyout key.pem -out cert.pem -subj '/CN=FormHandler tests' \
+            -addext 'subjectAltName=DNS:api.postmarkapp.com,DNS:api.createsend.com'
+          sudo cp cert.pem /usr/local/share/ca-certificates/formhandler-tests.crt && sudo update-ca-certificates
+          echo '127.0.0.1 api.postmarkapp.com api.createsend.com' | sudo tee -a /etc/hosts
+          touch requests.jsonl php-error.log && chmod 666 requests.jsonl php-error.log
+          sudo python3 "$GITHUB_WORKSPACE/tests/stand_ins.py" "$PWD" > standins.log 2>&1 &
+          for i in $(seq 20); do grep -q ready "$RUNNER_TEMP/standins/standins.log" && break; sleep 0.5; done
+          curl -fsS -X POST -d '{"To":"x"}' https://api.postmarkapp.com/email
+      - name: Start the site
+        run: |
+          cd "$RUNNER_TEMP/site"
+          php -d error_log="$RUNNER_TEMP/standins/php-error.log" -S localhost:8080 router.php > "$RUNNER_TEMP/standins/web.log" 2>&1 &
+          for i in $(seq 20); do curl -fs -o /dev/null http://localhost:8080/ && break; sleep 0.5; done
+          curl -fsS -o /dev/null http://localhost:8080/
+      - name: Test
+        run: python3 -u tests/run.py ${{ matrix.scenario }} "$RUNNER_TEMP/site" "$RUNNER_TEMP/standins" package/_packages/*.transport.zip old/*.transport.zip
+      - name: Logs
+        if: failure()
+        run: tail -n 60 "$RUNNER_TEMP/site/core/cache/logs/error.log" "$RUNNER_TEMP"/standins/{standins,web,php-error}.log || true

@@ -57,6 +57,3 @@ $_lang['setting_formhandler.html_email'] = 'HTML chunk to use as a wrapper for e
 $_lang['setting_formhandler.html_field'] = 'HTML chunk to use as a wrapper for each field';
 $_lang['setting_formhandler.text_email'] = 'Plain text chunk to use as a wrapper for emails';
 $_lang['setting_formhandler.text_field'] = 'Plain text chunk to use as a wrapper for each field';
-$_lang['setting_formhandler.slack_bot_name'] = 'Username to post as in Slack';
-$_lang['setting_formhandler.slack_channel'] = 'Default channel to post into';
-$_lang['setting_formhandler.slack_webhook_url'] = 'Slack webhook URL';

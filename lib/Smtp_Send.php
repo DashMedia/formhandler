@@ -24,7 +24,7 @@ class Smtp_Send implements Email_Send
 	}
 	public function setPlainContent($content){
 		$text_email_tpl = $this->modx->getOption('formhandler.text_email', null);
-		$content = $this->modx->getChunk($html_email_tpl, array(
+		$content = $this->modx->getChunk($text_email_tpl, array(
 			'subject'=>$this->subject,
 			'fields'=> $content
 			));
@@ -49,6 +49,7 @@ class Smtp_Send implements Email_Send
 
 		$mailer->setHTML(true);
 		$mailer->set(modMail::MAIL_BODY, $this->rendered_html);
+		$mailer->set(modMail::MAIL_BODY_TEXT, $this->rendered_text_only);
 		$mailer->set(modMail::MAIL_FROM, $from);
 		$mailer->set(modMail::MAIL_FROM_NAME, $from_name);
 		$mailer->set(modMail::MAIL_SENDER, $from);

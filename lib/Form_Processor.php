@@ -12,16 +12,12 @@ class Form_Processor{
     private $store_in_session;
     private $cm_variables_to_store;
     private $validator;
-    private $slack_client;
     private $email_handler;
     private $postmark_client;
 
-    public function __construct($modx, $slack_client)
+    public function __construct($modx)
     {
         $this->modx = $modx;
-        $this->slack_client = $slack_client;
-        // $this->email_handler = $email_handler;
-        // $this->postmark_client = $postmark_client;
         $this->fields = $_POST;
         $this->subscription_option = null;
         $this->store_in_session = null;
@@ -116,6 +112,9 @@ class Form_Processor{
     {
         if($id > 0){
             $tempDoc = $this->modx->getObject('modResource',$id);
+            if(is_null($tempDoc)){ // page has been deleted or never existed, fall back to system settings
+                return;
+            }
             $this->getValuesFromDoc($id);
             $this->recursive_grab($tempDoc->get('parent'));
         }
@@ -146,6 +145,9 @@ class Form_Processor{
         if(!empty($this->fields['email_destination'])){ //we have a specified destination, grab options from migx and set value of delivery address
 
             $tempDoc = $this->modx->getObject('modResource', $this->from_id);
+            if(is_null($tempDoc)){
+                return;
+            }
 
             $fieldsMIGX = json_decode($tempDoc->getTVValue('tvFields'));
 
@@ -235,11 +237,16 @@ class Form_Processor{
         //will not reach here if there where any problems with variables unless there were no variables, check that they are set
         if(is_array($this->fields) && $this->two_step_complete_flag !== false){
 
-            if($this->subscribe && !empty($this->fields['email_address'])){
-                $this->addSubscriber();
-            }
+            // Send the enquiry first, so a problem with the mailing list can't lose it.
+            // sendMail() renames the fields for display, so keep the originals for the list.
+            $submitted_fields = $this->fields;
             if($this->send_email){
                 $this->sendMail();
+            }
+            $this->fields = $submitted_fields;
+
+            if($this->subscribe && !empty($this->fields['email_address'])){
+                $this->addSubscriber();
             }
 
             header('Location: /'.$_GET['q'] ); // redirect to self to prevent reload issue
@@ -296,27 +303,26 @@ class Form_Processor{
             $email_handler->setPlainContent($content_generator->getPlainText());
             $email_handler->send($this->to_address, null);
 
-        } catch (Exception $e) {
-            $this->slack_client->addAttachment('Variables',array(
-                'Function'=>'sendMail',
-                'Message'=>$e->getMessage(),
-                'to_address'=>$this->to_address,
-                'email_address'=>$this->fields['email_address'],
-                'subject'=>$this->email_subject
-                ));
-            $this->slack_client->report_error('Error sending email', $this->modx);
+        } catch (Throwable $e) {
+            $this->logError('Enquiry email not sent', $e);
         }
+    }
+
+    /**
+     * Record a problem in the MODX error log.
+     * Never add form fields, email addresses or keys here: the log is plain text.
+     */
+    private function logError($summary, $e)
+    {
+        $this->modx->log(modX::LOG_LEVEL_ERROR, '[FormHandler] '.$summary.': '.$e->getMessage());
     }
 
     private function addSubscriber()
     {
         $custEmail = $this->fields['email_address'];
-        $custName = $this->fields['name'];
+        $custName = isset($this->fields['name']) ? $this->fields['name'] : '';
         $fieldOption = $this->subscription_option;
 
-        if(is_null($custName)){
-            $custName = '';
-        }
         try {
             $cm_api = new CM_API(
                 $this->cm_api_key,
@@ -340,16 +346,8 @@ class Form_Processor{
             }
 
             $cm_api->subscribe($custName, $custEmail);
-        } catch (Exception $e){
-            $this->slack_client->addAttachment('Variables',array(
-                'Function'=>'addSubscriber',
-                'Message'=>$e->getMessage(),
-                'custName'=>$custName,
-                'custEmail'=>$custEmail,
-                'cm_list_id'=>$this->cm_list_id,
-                'cm_api_key'=>$this->cm_api_key
-                ));
-            $this->slack_client->report_error('Error adding subscriber to Email Manager',$this->modx);
+        } catch (Throwable $e) {
+            $this->logError('Contact not added to Email Manager', $e);
         }
     }
 
