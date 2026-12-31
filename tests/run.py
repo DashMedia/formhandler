@@ -260,7 +260,7 @@ def test_new_version():
     accepted("No email address or name", status, location)
     check("no email address: enquiry sent, no contact added", len(of(calls, "postmark")) == 1 and not of(calls, "subscribe"), calls)
     status, _, page, calls, logs = submit({"email_address": "not-an-email"})
-    check("bad email address: refused, nothing sent, logged", "invalid input" in page and not calls and "Form validation failed" in logs, (status, page[:300], calls, logs))
+    check("bad email address: visitor is told, nothing sent", status == 400 and "Your form was not sent" in page and "PAGE Thank you" not in page and not calls, (status, page[:600], calls, logs))
     status, location, _, calls, _ = submit({"interests[]": "one"})
     accepted("Tick-box list", status, location)
 
@@ -276,6 +276,12 @@ def test_upgrade():
         sys.exit("The test site is not finding its pages:\n" + page[:1500])
     check("0.4.1 sends the email", len(of(calls, "postmark")) == 1, (calls, logs))
 
+    modx("set", "formhandler.default_send_type", "smtp", "formhandler.cm_api_key", "wrong-key")
+    status, _, _, calls, logs = submit()
+    check("the older fault: a refused contact crashes the Slack step, no email, even without Guzzle7", status == 500 and not of(calls, "mail"), (status, calls, logs))
+    print("       crash:", (re.findall(r"PHP Fatal error:.*", logs) or ["none"])[0][:260])
+    modx("set", "formhandler.default_send_type", "postmark", "formhandler.cm_api_key", "test-cm-key")
+
     heading("0.4.1 after Guzzle7 and UpgradeMODX are added")
     modx("install-from-modx.com", "guzzle7-7.8.2-pl")
     modx("install-from-modx.com", "upgrademodx-2.3.8-pl")
@@ -283,11 +289,6 @@ def test_upgrade():
     status, _, _, calls, logs = submit()
     check("the live fault: page crashes, no email", status == 500 and not of(calls, "postmark"), (status, calls, logs))
     check("with the same error as the live site", "GuzzleHttp\\Handler\\Proxy::wrapTlsFallback()" in logs, logs)
-    modx("set", "formhandler.default_send_type", "smtp", "formhandler.cm_api_key", "wrong-key")
-    status, _, _, calls, logs = submit()
-    check("the older fault: refused contact crashes the Slack step, no email", status == 500 and not of(calls, "mail"), (status, calls, logs))
-    print("       crash:", (re.findall(r"PHP Fatal error:.*", logs) or ["none"])[0][:200])
-    modx("set", "formhandler.default_send_type", "postmark", "formhandler.cm_api_key", "test-cm-key")
 
     heading("Upgrade, through the manager")
     modx("set-chunk", "fh_html_field_template", "<div>EDITED [[+title]]: [[+value]]</div>")

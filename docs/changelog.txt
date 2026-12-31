@@ -9,6 +9,7 @@
 - Remove the Slack error reports. Problems now go to the MODX error log, without form contents or keys
 - Fix the plain-text part of Postmark and SMTP emails, which was always empty
 - Fix crashes when Campaign Monitor refuses a custom field, and when a form's page has been deleted
+- Tell the visitor when a form is not sent because the email address isn't valid
 - Work on PHP 8
 - Upgrades keep a site's own chunks and template variables
 - New installs start with no recipient address

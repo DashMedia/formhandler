@@ -28,8 +28,11 @@ switch ($modx->event->name) {
                 //validation passed, continue to email/subscribe
                 $form_processor->process();
             } else {
-                echo "invalid input";
-                $modx->log(modX::LOG_LEVEL_ERROR, '[FormHandler] Form validation failed, nothing was sent.');
+                // Stop here, or MODX goes on to show the thank-you page for an enquiry that wasn't sent
+                http_response_code(400);
+                header('Content-Type: text/html; charset=UTF-8');
+                exit('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Form not sent</title></head>'
+                    .'<body><p>Your form was not sent, because the email address does not look right. Please go back, check it and send the form again.</p></body></html>');
             }
         }
         break;
