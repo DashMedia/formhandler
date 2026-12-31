@@ -47,9 +47,11 @@ All form fields are passed to CampaignMonitor along with a new `content` field w
 ## Errors
 
 - If the enquiry email can't be sent, the visitor is told to phone or email instead.
-- If only the Campaign Monitor contact fails, the enquiry has already been sent, so the visitor reaches the thank-you page as usual.
+- If the email was sent and only the Campaign Monitor contact fails, the visitor reaches the thank-you page as usual.
+- If a page has email switched off and the contact can't be added, the visitor is told too.
+- If attached files are over the server's limit (`post_max_size`), the visitor is asked to send smaller ones.
 
-Both are recorded in the MODX error log, without the form's contents. Look for `[FormHandler]`.
+All of these are recorded in the MODX error log, without the form's contents. Look for `[FormHandler]`.
 
 ## Installing or upgrading
 
@@ -57,7 +59,17 @@ Install the Guzzle7 extra first if the site doesn't have it: MODX refuses to ins
 
 In the MODX manager go to Extras > Installer, open the arrow beside Download Extras, choose "Upload a package" and pick the `.transport.zip` file. Then install it from the list. Upgrades keep the site's settings, chunks and template variables, and replace the FormHandler plugin's code. A disabled plugin stays disabled.
 
-To go back, install the older version from the same list, over the top. Don't uninstall this one first. Version 0.4.1 overwrites the site's FormHandler chunks and template variables, and its Postmark emails don't work while Guzzle7 is installed.
+### Going back to the older version
+
+Back up the site's files and database before upgrading. To go back, restore that backup, or right-click FormHandler in the Installer, choose Uninstall and pick the option that restores what was there before. That works only if this version was installed once: installing it a second time replaces the saved copy.
+
+Don't use Remove, or Uninstall with its default option. Both delete FormHandler's files and leave its plugin on, so every form is refused.
+
+Version 0.4.1's Postmark emails don't work while Guzzle7 is installed.
+
+## Limits
+
+- Only Campaign Monitor emails carry attached files. Postmark and SMTP emails leave them out.
 
 ## Building a package
 

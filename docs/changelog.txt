@@ -9,7 +9,7 @@
 - Remove the Slack error reports. Problems now go to the MODX error log, without form contents or keys
 - Fix the plain-text part of Postmark and SMTP emails, which was always empty
 - Fix crashes when Campaign Monitor refuses a custom field, and when a form's page has been deleted
-- Tell the visitor when their form was not sent, instead of showing the thank-you page or an error page
+- Tell the visitor when their form was not sent, instead of showing the thank-you page or an error page. This includes files over the server's size limit
 - Accept email addresses with an apostrophe or &
 - Send forms that take several files in one field, and skip empty files
 - Stop waiting for Campaign Monitor after 20 seconds and Postmark after 30, as before

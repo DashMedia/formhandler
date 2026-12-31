@@ -14,6 +14,7 @@ class Form_Processor{
     private $modx;
     private $is_xhr;
     private $two_step_complete_flag;
+    private $form_page_missing = false;
     private $store_in_session;
     private $cm_variables_to_store;
     private $validator;
@@ -118,6 +119,8 @@ class Form_Processor{
         if($id > 0){
             $tempDoc = $this->modx->getObject('modResource',$id);
             if(is_null($tempDoc)){ // page has been deleted or never existed, fall back to system settings
+                $this->form_page_missing = true;
+                $this->modx->log(modX::LOG_LEVEL_ERROR, '[FormHandler] A form was sent from page '.(int) $id.', which no longer exists. Using the system settings instead.');
                 return;
             }
             $this->getValuesFromDoc($id);
@@ -239,7 +242,7 @@ class Form_Processor{
 
     /**
      * Sends the enquiry, adds the contact and redirects to the thank-you page.
-     * Returns false if the enquiry email could not be sent.
+     * Returns false if the enquiry went nowhere, so the visitor can be told.
      */
     public function process()
     {
@@ -249,17 +252,25 @@ class Form_Processor{
             // Send the enquiry first, so a problem with the mailing list can't lose it.
             // sendMail() renames the fields for display, so keep the originals for the list.
             $submitted_fields = $this->fields;
-            $sent = true;
+            $sent = false;
             if($this->send_email){
                 $sent = $this->sendMail();
             }
             $this->fields = $submitted_fields;
 
+            $added = false;
             if($this->subscribe && !empty($this->fields['email_address'])){
-                $this->addSubscriber();
+                $added = $this->addSubscriber();
             }
 
-            if(!$sent){
+            if($this->send_email){
+                $received = $sent; // being on the list doesn't replace the enquiry itself
+            } elseif($this->form_page_missing){
+                $received = false; // the page may have been the one that turned email on
+            } else {
+                $received = $added || !$this->subscribe; // a site can choose to use neither
+            }
+            if(!$received){
                 return false;
             }
 
@@ -331,7 +342,7 @@ class Form_Processor{
     private function logError($summary, $e)
     {
         // services sometimes quote the customer's address back
-        $message = preg_replace('/[^\s<>,;:"\'()]+@[^\s<>,;:"\'()]+/', '[address]', $e->getMessage());
+        $message = preg_replace('/[^\s<>,;:"\'()][^\s<>,;:"()]*@[^\s<>,;:"\'()]+/', '[address]', $e->getMessage());
         $this->modx->log(modX::LOG_LEVEL_ERROR, '[FormHandler] '.$summary.': '.$message);
     }
 
@@ -364,8 +375,11 @@ class Form_Processor{
             }
 
             $cm_api->subscribe($custName, $custEmail);
+            return true;
+
         } catch (Throwable $e) {
             $this->logError('Contact not added to Email Manager', $e);
+            return false;
         }
     }
 

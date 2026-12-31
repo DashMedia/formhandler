@@ -13,7 +13,7 @@ HERE, BASE = pathlib.Path(__file__).parent, "http://localhost:8080"
 requests_log, mode = standins / "requests.jsonl", standins / "mode.json"
 modx_log, php_log = site / "core/cache/logs/error.log", standins / "php-error.log"
 CUSTOMER = {"name": "Test Person", "email_address": "customer@example.test", "phone": "0400000000", "message": "Hello there"}
-SECRETS = ["customer@example.test", "Test Person", "0400000000", "Hello there", "test-cm-key", "wrong-key", "test-postmark-token"]
+SECRETS = ["customer@example.test", "Test Person", "0400000000", "Hello there", "test-cm-key", "wrong-key", "test-postmark-token", "pat.o'", "brien"]
 failures, passed = [], 0
 
 
@@ -237,7 +237,7 @@ def test_new_version():
     set_mode(postmark="inactive")
     status, _, page, _, logs = submit()
     told_not_sent("Refused email that quotes the customer", status, page)
-    check("reason logged, address masked", "Found inactive addresses: [address]" in logs, logs)
+    check("reason logged, address masked", "Found inactive addresses: [address], [address]" in logs, logs)
     log_is_safe("Refused email that quotes the customer", logs)
     set_mode()
 
@@ -318,6 +318,27 @@ def test_new_version():
     status, location, _, calls, _ = submit({"from_page": "99999"})
     accepted("Form on a deleted page", status, location)
     check("deleted page: email still sent", len(of(calls, "postmark")) == 1, calls)
+    status, _, page, calls, logs = submit(files={"photo": ("big.jpg", b"0" * (33 * 1024 * 1024), "image/jpeg")})
+    check("files over the server's limit: visitor is told, and it is logged", status == 413 and "too large" in page and "PAGE Thank you" not in page and "larger than the server allows" in logs, (status, page[:600], logs[-800:]))
+
+    heading("Email switched off (mailing list only)")
+    modx("set", "formhandler.send_email", 0)
+    status, location, _, calls, _ = submit()
+    accepted("List only", status, location)
+    check("contact added, no email", len(of(calls, "subscribe")) == 1 and not of(calls, "postmark"), calls)
+    modx("set", "formhandler.cm_api_key", "wrong-key")
+    status, _, page, _, logs = submit()
+    told_not_sent("List only, contact refused", status, page)
+    modx("set", "formhandler.cm_api_key", "test-cm-key")
+    status, _, page, _, logs = submit({"from_page": "99999"})
+    told_not_sent("Deleted page, email off by default", status, page)
+    check("deleted page is logged", "from page 99999, which no longer exists" in logs, logs)
+    modx("set", "formhandler.subscribe", 0)
+    status, location, _, calls, _ = submit()
+    accepted("Email and list both switched off on purpose", status, location)
+    modx("set", "formhandler.send_email", 1, "formhandler.subscribe", 1)
+
+    heading("Odd submissions, continued")
     status, location, _, calls, _ = submit(drop=("email_address", "name"))
     accepted("No email address or name", status, location)
     check("no email address: enquiry sent, no contact added", len(of(calls, "postmark")) == 1 and not of(calls, "subscribe"), calls)
@@ -391,8 +412,23 @@ def test_upgrade():
     locked.chmod(0o644)
     status, _, page = request("/thank-you")
     check("site still loads on the old version", status == 200 and "PAGE Thank you" in page and (component / "vendor/guzzlehttp").exists() and modx("settings", "formhandler.")["formhandler.version"] == "0.4.1", (status, page[:600]))
+    old_page = modx("page", "Old contact page", "old-contact", "fh_email_subject", "Kept subject")["id"]
     before, plugin_before, tvs_before, chunks_before = modx("settings", "formhandler."), modx("plugin"), modx("tvs"), modx("chunks")
     upload_through_manager()
+
+    heading("Going back: Uninstall, with the restore choice")
+    modx("uninstall-restore", package.name[: -len(".transport.zip")])
+    check("0.4.1's plugin, files and settings are back", modx("plugin")["code"] == plugin_before["code"] and (component / "vendor/guzzlehttp/guzzle/src/Client.php").exists() and (component / "lib/Slack_Client.php").exists() and modx("settings", "formhandler.") == before,
+          (modx("settings", "formhandler."), sorted(p.name for p in component.glob("*"))))
+    check("edited chunks, template variables and page values are untouched", modx("chunks") == chunks_before and modx("tvs") == tvs_before and modx("page-tv", old_page, "fh_email_subject") == "Kept subject", (modx("chunks"), modx("tvs")))
+    modx("set", "formhandler.default_send_type", "smtp")
+    status, location, _, calls, logs = submit()
+    accepted("0.4.1 again, by SMTP", status, location)
+    modx("set", "formhandler.default_send_type", "postmark")
+
+    heading("Upgrade again")
+    upload_through_manager()
+    check("page values still there", modx("page-tv", old_page, "fh_email_subject") == "Kept subject")
     after, plugin_after, tvs_after, chunks_after = modx("settings", "formhandler."), modx("plugin"), modx("tvs"), modx("chunks")
     drop = lambda s: {k: v for k, v in s.items() if k != "formhandler.version"}
     check("every setting kept", drop(before) == drop(after), (before, after))

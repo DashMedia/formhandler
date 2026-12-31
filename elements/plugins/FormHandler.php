@@ -14,7 +14,13 @@ if($fh_ready){
 switch ($modx->event->name) {
 
     case 'OnWebPageInit':
-        if(isset($_POST['formhandler'])){
+        // PHP throws away everything in a form that is over the server's size limit
+        $fh_too_large = isset($_SERVER['REQUEST_METHOD'], $_SERVER['CONTENT_TYPE'], $_SERVER['CONTENT_LENGTH'])
+            && $_SERVER['REQUEST_METHOD'] === 'POST'
+            && stripos($_SERVER['CONTENT_TYPE'], 'multipart/form-data') === 0
+            && $_SERVER['CONTENT_LENGTH'] > 0 && empty($_POST) && empty($_FILES);
+
+        if($fh_too_large || isset($_POST['formhandler'])){
             // Tell the visitor and stop. Otherwise MODX goes on to show the thank-you page
             // for an enquiry that wasn't sent.
             $fh_not_sent = function($status, $message){
@@ -25,6 +31,10 @@ switch ($modx->event->name) {
             };
             $fh_try_another_way = 'Sorry, something went wrong at our end. Please phone or email us instead.';
 
+            if($fh_too_large){
+                $modx->log(modX::LOG_LEVEL_ERROR, '[FormHandler] Enquiry not sent: the form was larger than the server allows (post_max_size is '.ini_get('post_max_size').').');
+                $fh_not_sent(413, 'The attached files are too large. Please go back and send smaller ones, or phone or email us instead.');
+            }
             if(!$fh_ready){
                 $modx->log(modX::LOG_LEVEL_ERROR, '[FormHandler] Enquiry not sent: the files in '.$core_path.' are missing.');
                 $fh_not_sent(500, $fh_try_another_way);

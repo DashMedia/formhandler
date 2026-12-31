@@ -43,7 +43,7 @@ class Api(BaseHTTPRequestHandler):
             if now.get("postmark") == "refuse":
                 return self.answer(422, {"ErrorCode": 300, "Message": "Invalid 'From' address."})
             if now.get("postmark") == "inactive":
-                return self.answer(422, {"ErrorCode": 406, "Message": "You tried to send to recipient(s) that have been marked as inactive. Found inactive addresses: customer@example.test."})
+                return self.answer(422, {"ErrorCode": 406, "Message": "You tried to send to recipient(s) that have been marked as inactive. Found inactive addresses: customer@example.test, pat.o'brien@example.test."})
             return self.answer(200, {"ErrorCode": 0, "Message": "OK", "MessageID": "1", "To": body["To"]})
 
         record(entry)

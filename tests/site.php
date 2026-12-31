@@ -36,6 +36,15 @@ switch ($command) {
         if ($response->isError()) fail('Could not install: ' . $response->getMessage());
         break;
 
+    case 'uninstall-restore': // signature: Uninstall, with "restore" chosen
+        $response = $modx->runProcessor('workspace/packages/uninstall', array('signature' => $args[0], 'preexisting_mode' => 2));
+        if ($response->isError()) fail('Could not uninstall: ' . $response->getMessage());
+        break;
+
+    case 'page-tv': // page id, tv name
+        $out = $modx->getObject('modResource', (int) $args[0])->getTVValue($args[1]);
+        break;
+
     case 'packages':
         foreach ($modx->getCollection('transport.modTransportPackage') as $package) {
             $out[$package->get('signature')] = !empty($package->get('installed'));
