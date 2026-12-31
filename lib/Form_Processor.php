@@ -272,6 +272,9 @@ class Form_Processor{
                 // with nobody to add, a form can still be there to store its answers for the next page,
                 // and a site can choose to use neither
                 $received = $added || !$this->subscribe || (!$has_address && $this->store_in_session);
+                if($this->subscribe && !$has_address && $this->store_in_session){
+                    $this->modx->log(modX::LOG_LEVEL_ERROR, '[FormHandler] A form with email switched off had no email address. Its answers were only stored for the next page.');
+                }
             }
             if(!$received){
                 return false;
@@ -354,7 +357,8 @@ class Form_Processor{
                 if($error === UPLOAD_ERR_NO_FILE || !is_string($name)){
                     continue;
                 }
-                if($error === UPLOAD_ERR_OK && $this->send_type === 'campaignmonitor'){
+                $size = is_array($file['size']) ? $file['size'][$i] : $file['size'];
+                if($error === UPLOAD_ERR_OK && $size > 0 && $this->send_type === 'campaignmonitor'){
                     continue; // attached
                 }
                 // MODX cleans form fields but not file names, and would run any tags in one
