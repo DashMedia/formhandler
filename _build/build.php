@@ -105,8 +105,10 @@ $plugin->fromArray(array(
 ));
 $event = $modx->newObject('modPluginEvent');
 $event->fromArray(array('event' => 'OnWebPageInit', 'priority' => 0, 'propertyset' => 0), '', true, true);
-$plugin->addMany(array($event), 'PluginEvents');
-$category->addMany(array($plugin), 'Plugins');
+$events = array($event);
+$plugin->addMany($events, 'PluginEvents');
+$plugins = array($plugin);
+$category->addMany($plugins, 'Plugins');
 
 /* Upgrades replace the plugin, and leave the chunks and TVs a site may have edited alone */
 $keepExisting = array(
